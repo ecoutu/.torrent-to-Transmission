@@ -423,7 +423,7 @@
         <!-- Router storage -->
         <section class="card" aria-labelledby="router-storage-heading">
             <h2 id="router-storage-heading"><Icon name="server" size={16} />Router storage</h2>
-            <p class="hint">Read-only storage information from your router's JSON endpoint. These credentials are separate from Transmission RPC credentials. Use the ZeroTier address when connecting remotely.</p>
+            <p class="hint">Read-only storage information from your router's JSON endpoint. These credentials are separate from Transmission RPC credentials. Credentials are saved in extension storage. Use ZeroTier for HTTP transport encryption.</p>
             <form onsubmit={saveRouterStorage} novalidate>
                 <div class="field">
                     <label for="storage-url">Storage status URL</label>
