@@ -33,11 +33,12 @@
 
     // Server form (saved explicitly)
     let rpcURL = $state('');
+    let fallbackRPCURL = $state('');
     let rpcUser = $state('');
     let rpcPass = $state('');
     let webURL = $state('');
     let showPassword = $state(false);
-    let saved = $state({ rpcURL: '', rpcUser: '', rpcPass: '', webURL: '' });
+    let saved = $state({ rpcURL: '', fallbackRPCURL: '', rpcUser: '', rpcPass: '', webURL: '' });
     let status = $state<ConnectionStatus>({ kind: 'idle' });
 
     // Autosaved settings
@@ -59,7 +60,7 @@
     let testing = false;
 
     const dirty = $derived(
-        rpcURL !== saved.rpcURL || rpcUser !== saved.rpcUser || rpcPass !== saved.rpcPass || webURL !== saved.webURL
+        rpcURL !== saved.rpcURL || fallbackRPCURL !== saved.fallbackRPCURL || rpcUser !== saved.rpcUser || rpcPass !== saved.rpcPass || webURL !== saved.webURL
     );
     const urlValid = $derived(!!originPattern(rpcURL));
     const webPlaceholder = $derived(webInterfaceURL('', rpcURL));
@@ -109,7 +110,8 @@
             return;
         }
         await refreshGranted();
-        if (!isCovered(pattern)) {
+        const fallbackPattern = originPattern(saved.fallbackRPCURL);
+        if (!isCovered(pattern) || (fallbackPattern && !isCovered(fallbackPattern))) {
             status = { kind: 'permission' };
             return;
         }
@@ -142,16 +144,18 @@
             status = { kind: 'error', message: 'Enter an http:// or https:// address', field: 'url' };
             return;
         }
-        const pattern = originPattern(rpcURL)!;
-        const request = isCovered(pattern)
+        const patterns = [originPattern(rpcURL), originPattern(fallbackRPCURL)].filter((value): value is string => !!value);
+        const missing = patterns.filter((pattern) => !isCovered(pattern));
+        const request = missing.length === 0
             ? Promise.resolve(true)
-            : browser.permissions.request({ origins: [pattern] }).catch(() => false);
+            : browser.permissions.request({ origins: missing }).catch(() => false);
 
-        const values = { rpcURL: rpcURL.trim(), rpcUser, rpcPass, webURL: webURL.trim() };
+        const values = { rpcURL: rpcURL.trim(), fallbackRPCURL: fallbackRPCURL.trim(), rpcUser, rpcPass, webURL: webURL.trim() };
         request.then(async (granted) => {
             await browser.storage.local.set(values);
             saved = { ...values };
             rpcURL = values.rpcURL;
+            fallbackRPCURL = values.fallbackRPCURL;
             webURL = values.webURL;
             flash();
             if (!granted) {
@@ -233,15 +237,16 @@
 
     async function load() {
         const items = await browser.storage.local.get([
-            'rpcURL', 'rpcUser', 'rpcPass', 'webURL', 'clickMagnets', 'sendTorrentFile', 'displayNotification',
+            'rpcURL', 'fallbackRPCURL', 'rpcUser', 'rpcPass', 'webURL', 'clickMagnets', 'sendTorrentFile', 'displayNotification',
             'notificationDuration', 'refreshRate', 'additional-paths'
         ]) as Stored;
 
         rpcURL = items.rpcURL ?? DEFAULTS.rpcURL;
+        fallbackRPCURL = items.fallbackRPCURL ?? '';
         rpcUser = items.rpcUser ?? '';
         rpcPass = items.rpcPass ?? '';
         webURL = items.webURL ?? '';
-        saved = { rpcURL, rpcUser, rpcPass, webURL };
+        saved = { rpcURL, fallbackRPCURL, rpcUser, rpcPass, webURL };
         clickMagnets = !!items.clickMagnets;
         sendTorrentFile = !!items.sendTorrentFile;
         displayNotification = items.displayNotification ?? DEFAULTS.displayNotification;
@@ -285,6 +290,19 @@
                         spellcheck="false"
                     />
                     <p class="hint">Usually <code>http://&lt;host&gt;:9091/transmission/rpc</code>. Remote access must be enabled in Transmission.</p>
+                </div>
+                <div class="field">
+                    <label for="fallback-rpc-url">Fallback RPC address <span class="muted">(optional)</span></label>
+                    <input
+                        id="fallback-rpc-url"
+                        class="input mono"
+                        type="url"
+                        data-testid="fallback-rpc-url"
+                        bind:value={fallbackRPCURL}
+                        placeholder="http://10.52.64.203:9091/transmission/rpc"
+                        spellcheck="false"
+                    />
+                    <p class="hint">Tried automatically if the primary RPC endpoint cannot be reached.</p>
                 </div>
                 <div class="row">
                     <div class="field">
