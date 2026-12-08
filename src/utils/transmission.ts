@@ -268,7 +268,7 @@ export async function rpcRequest<T = any>(payload: RpcPayload, overrides: RpcOve
     for (const url of endpoints) {
         // Keep Transmission's CSRF session separate for each endpoint. LAN and
         // ZeroTier can reach the same daemon but must not share stale session IDs.
-        const sessionKey = 'sessionId:' + encodeURIComponent(url);
+        const sessionKey = url === primary ? 'sessionId' : 'sessionId:' + encodeURIComponent(url);
         const post = (sessionId: string | undefined) => {
             const headers: Record<string, string> = {
                 'Content-Type': 'application/json',
