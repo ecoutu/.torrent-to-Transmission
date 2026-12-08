@@ -422,7 +422,7 @@
 
         <!-- Router storage -->
         <section class="card" aria-labelledby="router-storage-heading">
-            <h2 id="router-storage-heading"><Icon name="hardDrive" size={16} />Router storage</h2>
+            <h2 id="router-storage-heading"><Icon name="server" size={16} />Router storage</h2>
             <p class="hint">Read-only storage information from your router's JSON endpoint. These credentials are separate from the Transmission RPC credentials.</p>
             <form onsubmit={saveRouterStorage} novalidate>
                 <div class="field">
