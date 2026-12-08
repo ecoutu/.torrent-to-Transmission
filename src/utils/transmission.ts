@@ -265,6 +265,7 @@ export async function rpcRequest<T = any>(payload: RpcPayload, overrides: RpcOve
     const pass = overrides.pass ?? settings.rpcPass ?? '';
     const body = JSON.stringify(payload);
 
+    let lastResult: RpcResult<T> = { status: 0, data: null };
     for (const url of endpoints) {
         // Keep Transmission's CSRF session separate for each endpoint. LAN and
         // ZeroTier can reach the same daemon but must not share stale session IDs.
@@ -304,19 +305,21 @@ export async function rpcRequest<T = any>(payload: RpcPayload, overrides: RpcOve
                 // non-JSON body (e.g. an HTML error page)
             }
 
-            // Authentication/authorization and endpoint errors are meaningful
-            // responses; only connectivity/server failures trigger failover.
-            if (response.status === 0 || response.status >= 500) continue;
+            // A 403 can be endpoint-specific (e.g. Transmission RPC whitelist),
+            // and a 404 may indicate a different RPC path. Try the alternate
+            // address before reporting either failure.
+            lastResult = { status: response.status, data };
+            if (response.status === 403 || response.status === 404 || response.status >= 500) continue;
             if (response.status >= 200 && response.status < 300 && data?.result === 'success') {
                 await browser.storage.local.set({ activeRPCURL: url });
             }
-            return { status: response.status, data };
+            return lastResult;
         } catch (err) {
             console.warn('Transmission RPC request failed for ' + url + ':', err);
             // Try the next configured endpoint before reporting offline.
         }
     }
-    return { status: 0, data: null };
+    return lastResult;
 }
 
 // Human readable description of a failed RPC status code.
