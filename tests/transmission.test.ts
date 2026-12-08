@@ -69,6 +69,32 @@ describe('rpcRequest', () => {
         expect(await rpcRequest({ method: 'session-get' })).toEqual({ status: 0, data: null });
     });
 
+    it('falls back to the secondary endpoint when the primary is unreachable', async () => {
+        await fakeBrowser.storage.local.set({ fallbackRPCURL: 'http://zerotier:9091/transmission/rpc' });
+        fetchMock
+            .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+            .mockResolvedValueOnce(jsonResponse(200, { result: 'success' }));
+
+        const result = await rpcRequest({ method: 'session-get' });
+
+        expect(result.status).toBe(200);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(fetchMock.mock.calls[0]![0]).toBe('http://nas:9091/transmission/rpc');
+        expect(fetchMock.mock.calls[1]![0]).toBe('http://zerotier:9091/transmission/rpc');
+    });
+
+    it('tries the secondary endpoint after an endpoint-specific 403', async () => {
+        await fakeBrowser.storage.local.set({ fallbackRPCURL: 'http://zerotier:9091/transmission/rpc' });
+        fetchMock
+            .mockResolvedValueOnce(jsonResponse(403, { result: 'denied' }))
+            .mockResolvedValueOnce(jsonResponse(200, { result: 'success' }));
+
+        const result = await rpcRequest({ method: 'session-get' });
+
+        expect(result.status).toBe(200);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
     it('uses overrides and sends basic auth', async () => {
         fetchMock.mockResolvedValueOnce(jsonResponse(200, { result: 'success' }));
 
