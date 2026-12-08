@@ -9,7 +9,7 @@ describe('router storage status', () => {
         fakeBrowser.reset();
         vi.stubGlobal('fetch', fetchMock);
         fetchMock.mockReset();
-        vi.spyOn(fakeBrowser.permissions, 'contains').mockResolvedValue(true);
+        vi.spyOn(fakeBrowser.permissions, 'contains').mockImplementation(async () => true as never);
         await fakeBrowser.storage.local.set({
             storageURL: 'http://10.52.64.203/custom/storage.asp',
             storageUser: 'router-user',
@@ -56,7 +56,7 @@ describe('router storage status', () => {
     });
 
     it('reports missing host permission without making a request', async () => {
-        vi.mocked(fakeBrowser.permissions.contains).mockResolvedValue(false);
+        vi.mocked(fakeBrowser.permissions.contains).mockImplementation(async () => false as never);
 
         const result = await fetchRouterStorageStatus();
 
