@@ -11,6 +11,7 @@ export interface Settings {
     rpcUser: string;
     rpcPass: string;
     rpcURL: string;
+    fallbackRPCURL: string;
     webURL: string;
     displayNotification: boolean;
     notificationDuration: number;
@@ -30,6 +31,7 @@ export const DEFAULTS: Settings = {
     rpcUser: '',
     rpcPass: '',
     rpcURL: 'http://localhost:9091/transmission/rpc',
+    fallbackRPCURL: '',
     webURL: 'http://localhost:9091',
     displayNotification: true,
     notificationDuration: 10,
@@ -255,53 +257,66 @@ function basicAuth(user: string, pass: string): string {
     Never rejects; network failures resolve with status 0.
 */
 export async function rpcRequest<T = any>(payload: RpcPayload, overrides: RpcOverrides = {}): Promise<RpcResult<T>> {
-    const settings = await browser.storage.local.get(['rpcURL', 'rpcUser', 'rpcPass']) as Partial<Settings>;
-    const url = overrides.url ?? settings.rpcURL ?? DEFAULTS.rpcURL;
+    const settings = await browser.storage.local.get(['rpcURL', 'fallbackRPCURL', 'rpcUser', 'rpcPass']) as Partial<Settings>;
+    const primary = overrides.url ?? settings.rpcURL ?? DEFAULTS.rpcURL;
+    const fallback = overrides.url ? '' : (settings.fallbackRPCURL ?? '');
+    const endpoints = [...new Set([primary, fallback].filter(Boolean))];
     const user = overrides.user ?? settings.rpcUser ?? '';
     const pass = overrides.pass ?? settings.rpcPass ?? '';
     const body = JSON.stringify(payload);
 
-    const post = (sessionId: string | undefined) => {
-        const headers: Record<string, string> = {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-            [SESSION_HEADER]: sessionId || ''
+    for (const url of endpoints) {
+        // Keep Transmission's CSRF session separate for each endpoint. LAN and
+        // ZeroTier can reach the same daemon but must not share stale session IDs.
+        const sessionKey = 'sessionId:' + encodeURIComponent(url);
+        const post = (sessionId: string | undefined) => {
+            const headers: Record<string, string> = {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                [SESSION_HEADER]: sessionId || ''
+            };
+            if (user || pass) {
+                headers['Authorization'] = basicAuth(user, pass);
+            }
+            return fetch(url, {
+                method: 'POST',
+                headers,
+                body,
+                credentials: 'omit',
+                signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+            });
         };
-        if (user || pass) {
-            headers['Authorization'] = basicAuth(user, pass);
-        }
-        return fetch(url, {
-            method: 'POST',
-            headers,
-            body,
-            credentials: 'omit',
-            signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-        });
-    };
 
-    try {
-        const { sessionId } = await browser.storage.session.get('sessionId') as { sessionId?: string };
-        let response = await post(sessionId);
-
-        // Transmission's CSRF protection: a 409 carries the session id to use.
-        // Retry exactly once with it.
-        const newSessionId = response.headers.get(SESSION_HEADER);
-        if (response.status === 409 && newSessionId) {
-            await browser.storage.session.set({ sessionId: newSessionId });
-            response = await post(newSessionId);
-        }
-
-        let data: RpcResponse<T> | null = null;
         try {
-            data = await response.json();
-        } catch {
-            // non-JSON body (e.g. an HTML error page)
+            const stored = await browser.storage.session.get(sessionKey) as Record<string, string | undefined>;
+            let response = await post(stored[sessionKey]);
+
+            const newSessionId = response.headers.get(SESSION_HEADER);
+            if (response.status === 409 && newSessionId) {
+                await browser.storage.session.set({ [sessionKey]: newSessionId });
+                response = await post(newSessionId);
+            }
+
+            let data: RpcResponse<T> | null = null;
+            try {
+                data = await response.json();
+            } catch {
+                // non-JSON body (e.g. an HTML error page)
+            }
+
+            // Authentication/authorization and endpoint errors are meaningful
+            // responses; only connectivity/server failures trigger failover.
+            if (response.status === 0 || response.status >= 500) continue;
+            if (response.status >= 200 && response.status < 300 && data?.result === 'success') {
+                await browser.storage.local.set({ activeRPCURL: url });
+            }
+            return { status: response.status, data };
+        } catch (err) {
+            console.warn('Transmission RPC request failed for ' + url + ':', err);
+            // Try the next configured endpoint before reporting offline.
         }
-        return { status: response.status, data };
-    } catch (err) {
-        console.warn('Transmission RPC request failed:', err);
-        return { status: 0, data: null };
     }
+    return { status: 0, data: null };
 }
 
 // Human readable description of a failed RPC status code.
