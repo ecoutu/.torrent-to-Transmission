@@ -186,7 +186,9 @@
         });
 
         const onChanged = (changes: Record<string, unknown>, area: string) => {
-            if (area === 'local' && STORAGE_KEYS.some((key) => key in changes)) load();
+            if (area !== 'local') return;
+            if (STORAGE_KEYS.some((key) => key in changes)) load();
+            if (['storageURL', 'storageUser', 'storagePass'].some((key) => key in changes)) refreshRouterStorage();
         };
         browser.storage.onChanged.addListener(onChanged);
         browser.permissions.onAdded.addListener(load);
