@@ -31,7 +31,7 @@ For Firefox, run `npm run build:firefox`, open `about:debugging#/runtime/this-fi
 
 ### Configuration
 1. Click the extension icon, then the gear icon to open **Settings**.
-2. Under **Transmission server**, enter the RPC address (default `http://localhost:9091/transmission/rpc`) and username/password if Transmission requires them, then click **Save & connect**. Your browser asks for permission to reach that server, and the page shows whether the connection works.
+2. Under **Transmission server**, enter the primary RPC address and, optionally, a **Fallback RPC address**. The extension tries the primary first, then the fallback if the primary is unreachable or returns an endpoint-specific error (such as HTTP 403/404). Enter the username/password if Transmission requires them, then click **Save & connect**. Your browser asks for permission to reach both configured hosts.
 3. Everything else saves as you change it:
    - **Adding torrents**: send magnet links on click, download .torrent files in the browser (for private trackers), and **download locations** (named folders on the server)
    - **Notifications**: on/off and how long they stay
