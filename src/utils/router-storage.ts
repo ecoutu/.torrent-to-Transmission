@@ -76,7 +76,8 @@ export async function fetchRouterStorageStatus(
 
         const data = payload as Record<string, unknown>;
         const values = ['total_bytes', 'used_bytes', 'available_bytes', 'used_percent'];
-        if (data.status !== 'online' || values.some((key) => typeof data[key] !== 'number' || !Number.isFinite(data[key]))) {
+        const metrics = values.map((key) => data[key]);
+        if (data.status !== 'online' || metrics.some((value) => typeof value !== 'number' || !Number.isFinite(value))) {
             return {
                 kind: 'error',
                 message: typeof data.message === 'string' ? data.message : 'Storage mount is unavailable.'
