@@ -3,6 +3,7 @@
     import { browser } from 'wxt/browser';
     import Icon from '@/components/Icon.svelte';
     import { DEFAULT_UNITS, describeTorrent, formatSpeed } from '@/utils/format';
+    import { fetchRouterStorageStatus, type RouterStorageStatus } from '@/utils/router-storage';
     import {
         DEFAULTS,
         describeStatus,
@@ -34,7 +35,7 @@
 
     const STORAGE_KEYS: (keyof PopupStorage)[] = [
         'lastStatus', 'rpcURL', 'webURL', 'rpc_version', 'session-info', 'session-stats',
-        'selected_list', 'torrents', 'additional-paths', 'refreshRate'
+        'selected_list', 'torrents', 'additional-paths', 'refreshRate', 'storageURL', 'storageUser', 'storagePass'
     ];
     const FILTERS: { id: ListName; label: string }[] = [
         { id: 'all', label: 'All' },
@@ -50,6 +51,8 @@
     let filter = $state<ListName>('all');
     let query = $state('');
     let adding = $state(false);
+    let routerStorage = $state<RouterStorageStatus>({ kind: 'disabled' });
+    let storageLoading = $state(false);
 
     const rpcURL = $derived(data.rpcURL || DEFAULTS.rpcURL);
     const host = $derived.by(() => {
@@ -102,6 +105,17 @@
     );
 
     const stats = $derived(data['session-stats']?.arguments);
+
+    function formatStorageBytes(bytes: number): string {
+        return (bytes / (1024 ** 3)).toFixed(1) + ' GiB';
+    }
+
+    async function refreshRouterStorage() {
+        storageLoading = true;
+        routerStorage = { kind: 'checking' };
+        routerStorage = await fetchRouterStorageStatus();
+        storageLoading = false;
+    }
 
     async function load() {
         data = await browser.storage.local.get(STORAGE_KEYS) as PopupStorage;
@@ -166,7 +180,10 @@
     }
 
     onMount(() => {
-        load().then(() => send({ method: 'update' }));
+        load().then(() => {
+            send({ method: 'update' });
+            refreshRouterStorage();
+        });
 
         const onChanged = (changes: Record<string, unknown>, area: string) => {
             if (area === 'local' && STORAGE_KEYS.some((key) => key in changes)) load();
@@ -226,6 +243,33 @@
             <Icon name="settings" size={17} />
         </button>
     </header>
+
+    {#if loaded && data.storageURL}
+        <section class="router-storage" data-testid="router-storage" aria-live="polite">
+            <div class="storage-heading">
+                <span><Icon name="server" size={14} />Router storage</span>
+                <button class="icon-btn small" type="button" aria-label="Refresh router storage" title="Refresh router storage" disabled={storageLoading} onclick={refreshRouterStorage}>
+                    <Icon name="refresh" size={14} />
+                </button>
+            </div>
+            {#if routerStorage.kind === 'online'}
+                <div class="storage-values">
+                    <strong>{formatStorageBytes(routerStorage.availableBytes)} free</strong>
+                    <span>{routerStorage.usedPercent}% used</span>
+                </div>
+                <div class="storage-track" role="meter" aria-label="Router storage used" aria-valuemin="0" aria-valuemax="100" aria-valuenow={routerStorage.usedPercent}>
+                    <span style={`width: ${routerStorage.usedPercent}%`}></span>
+                </div>
+                <p class="storage-caption">{formatStorageBytes(routerStorage.usedBytes)} of {formatStorageBytes(routerStorage.totalBytes)} used</p>
+            {:else if routerStorage.kind === 'checking'}
+                <p class="storage-message">Checking router storage…</p>
+            {:else if routerStorage.kind === 'permission'}
+                <p class="storage-message">Access to the router is not granted. Update the storage URL in Settings and allow access.</p>
+            {:else if routerStorage.kind === 'error'}
+                <p class="storage-message error">{routerStorage.message}</p>
+            {/if}
+        </section>
+    {/if}
 
     {#if !loaded}
         <!-- avoid flashing a state before storage is read -->
@@ -341,6 +385,65 @@
 
     .spacer {
         flex: 1;
+    }
+
+    .router-storage {
+        padding: 8px 12px;
+        border-bottom: 1px solid var(--border);
+        background: var(--surface);
+    }
+
+    .storage-heading,
+    .storage-heading > span,
+    .storage-values {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+    }
+
+    .storage-heading > span {
+        justify-content: flex-start;
+        color: var(--text-muted);
+        font-size: 12px;
+        font-weight: 600;
+    }
+
+    .storage-values {
+        margin-top: 4px;
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .storage-values span,
+    .storage-caption,
+    .storage-message {
+        color: var(--text-muted);
+        font-size: 11px;
+    }
+
+    .storage-track {
+        height: 5px;
+        margin-top: 5px;
+        overflow: hidden;
+        border-radius: 999px;
+        background: var(--surface-active);
+    }
+
+    .storage-track span {
+        display: block;
+        height: 100%;
+        border-radius: inherit;
+        background: var(--accent);
+    }
+
+    .storage-caption,
+    .storage-message {
+        margin: 4px 0 0;
+    }
+
+    .storage-message.error {
+        color: var(--danger);
     }
 
     .filters {
