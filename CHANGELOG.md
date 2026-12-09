@@ -1,3 +1,20 @@
+## [1.1.0](https://github.com/dmkitui/TorrentsServe/compare/v1.0.0...v1.1.0) (2026-12-09)
+
+### Features
+
+* add router storage settings ([b74f392](https://github.com/dmkitui/TorrentsServe/commit/b74f392ee8c7cee826de8afe83441c9f5946cc1b))
+* add router storage status client ([72eb256](https://github.com/dmkitui/TorrentsServe/commit/72eb2567d960ca303141bcf9a717c21d50a6ddd6))
+* configure router storage endpoint ([8a48c5c](https://github.com/dmkitui/TorrentsServe/commit/8a48c5c93e822112b1223c550e88dc65f365c6d6))
+* show router storage in popup ([0403f16](https://github.com/dmkitui/TorrentsServe/commit/0403f16bdda2f4a6d055be38941c0360b751877b))
+
+### Bug Fixes
+
+* align permission mock with fake browser types ([8cef2bc](https://github.com/dmkitui/TorrentsServe/commit/8cef2bcf6bf80abc2a5615f1d66af138128f1c8a))
+* narrow storage metric types ([894777a](https://github.com/dmkitui/TorrentsServe/commit/894777afe2126b4df7ca270d0f41a7ec312ebc42))
+* refresh storage status when settings change ([a9f0cfb](https://github.com/dmkitui/TorrentsServe/commit/a9f0cfb6a8e29e9a0f32fb0fec2b3dd02c5781a3))
+* use supported router icon ([1ce29b2](https://github.com/dmkitui/TorrentsServe/commit/1ce29b2e8ee6351e53b2daeee91bd9618aa7da59))
+* validate router storage metrics ([d011a18](https://github.com/dmkitui/TorrentsServe/commit/d011a187810b932fad114c8d231d5ce63320ff70))
+
 ## 1.0.0 (2026-12-08)
 
 ### Features
