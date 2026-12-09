@@ -14,6 +14,7 @@
         type Settings,
         webInterfaceURL
     } from '@/utils/transmission';
+    import { fetchRouterStorageStatus, type RouterStorageStatus } from '@/utils/router-storage';
 
     type Stored = Partial<Settings>;
     type ConnectionStatus =
@@ -41,6 +42,14 @@
     let saved = $state({ rpcURL: '', fallbackRPCURL: '', rpcUser: '', rpcPass: '', webURL: '' });
     let status = $state<ConnectionStatus>({ kind: 'idle' });
 
+    // Router storage endpoint uses its own HTTP Basic Auth credentials.
+    let storageURL = $state('');
+    let storageUser = $state('');
+    let storagePass = $state('');
+    let showStoragePassword = $state(false);
+    let savedStorage = $state({ storageURL: '', storageUser: '', storagePass: '' });
+    let routerStorageStatus = $state<RouterStorageStatus>({ kind: 'disabled' });
+
     // Autosaved settings
     let clickMagnets = $state(false);
     let sendTorrentFile = $state(false);
@@ -63,6 +72,9 @@
         rpcURL !== saved.rpcURL || fallbackRPCURL !== saved.fallbackRPCURL || rpcUser !== saved.rpcUser || rpcPass !== saved.rpcPass || webURL !== saved.webURL
     );
     const urlValid = $derived(!!originPattern(rpcURL));
+    const storageDirty = $derived(
+        storageURL !== savedStorage.storageURL || storageUser !== savedStorage.storageUser || storagePass !== savedStorage.storagePass
+    );
     const webPlaceholder = $derived(webInterfaceURL('', rpcURL));
     const durationOptions = $derived(
         DURATIONS.some((d) => d.value === notificationDuration)
@@ -166,6 +178,37 @@
         });
     }
 
+    async function testRouterStorage() {
+        routerStorageStatus = await fetchRouterStorageStatus(savedStorage);
+    }
+
+    // Save the router's read-only storage endpoint and request only its host permission.
+    function saveRouterStorage(event: SubmitEvent) {
+        event.preventDefault();
+        const url = storageURL.trim();
+        const pattern = url ? originPattern(url) : null;
+        if (url && !pattern) {
+            routerStorageStatus = { kind: 'error', message: 'Enter a valid HTTP or HTTPS URL.' };
+            return;
+        }
+        const values = { storageURL: url, storageUser, storagePass };
+        // permissions.request must be invoked directly from this submit gesture.
+        const request = pattern
+            ? browser.permissions.request({ origins: [pattern] }).catch(() => false)
+            : Promise.resolve(true);
+        request.then(async (granted) => {
+            await browser.storage.local.set(values);
+            savedStorage = { ...values };
+            storageURL = values.storageURL;
+            flash();
+            if (!granted) {
+                routerStorageStatus = { kind: 'permission' };
+                return;
+            }
+            await testRouterStorage();
+        });
+    }
+
     // Turning on either option needs access to every site.
     function setAllSitesOption(key: 'clickMagnets' | 'sendTorrentFile', value: boolean, revert: () => void) {
         permissionNote = '';
@@ -238,7 +281,7 @@
     async function load() {
         const items = await browser.storage.local.get([
             'rpcURL', 'fallbackRPCURL', 'rpcUser', 'rpcPass', 'webURL', 'clickMagnets', 'sendTorrentFile', 'displayNotification',
-            'notificationDuration', 'refreshRate', 'additional-paths'
+            'notificationDuration', 'refreshRate', 'additional-paths', 'storageURL', 'storageUser', 'storagePass'
         ]) as Stored;
 
         rpcURL = items.rpcURL ?? DEFAULTS.rpcURL;
@@ -253,8 +296,13 @@
         notificationDuration = Number(items.notificationDuration ?? DEFAULTS.notificationDuration);
         refreshRate = Number(items.refreshRate ?? DEFAULTS.refreshRate);
         locations = items['additional-paths'] ?? [];
+        storageURL = items.storageURL ?? '';
+        storageUser = items.storageUser ?? '';
+        storagePass = items.storagePass ?? '';
+        savedStorage = { storageURL, storageUser, storagePass };
         loaded = true;
         testConnection();
+        testRouterStorage();
     }
 
     onMount(() => {
@@ -367,6 +415,78 @@
                         <button type="submit" class="btn primary" data-testid="save-server" disabled={!dirty && status.kind !== 'permission'}>
                             {status.kind === 'permission' && !dirty ? 'Connect' : 'Save & connect'}
                         </button>
+                    </div>
+                </div>
+            </form>
+        </section>
+
+        <!-- Router storage -->
+        <section class="card" aria-labelledby="router-storage-heading">
+            <h2 id="router-storage-heading"><Icon name="server" size={16} />Router storage</h2>
+            <p class="hint">Read-only storage information from your router's JSON endpoint. These credentials are separate from Transmission RPC credentials. Credentials are saved in extension storage. Use ZeroTier for HTTP transport encryption.</p>
+            <form onsubmit={saveRouterStorage} novalidate>
+                <div class="field">
+                    <label for="storage-url">Storage status URL</label>
+                    <input
+                        id="storage-url"
+                        class="input mono"
+                        type="url"
+                        data-testid="storage-url"
+                        bind:value={storageURL}
+                        placeholder="http://10.52.64.203/custom/storage.asp"
+                        spellcheck="false"
+                    />
+                </div>
+                <div class="row">
+                    <div class="field">
+                        <label for="storage-user">Router username</label>
+                        <input id="storage-user" class="input" data-testid="storage-user" bind:value={storageUser} autocomplete="username" />
+                    </div>
+                    <div class="field">
+                        <label for="storage-pass">Router password</label>
+                        <div class="password">
+                            <input
+                                id="storage-pass"
+                                class="input"
+                                data-testid="storage-pass"
+                                type={showStoragePassword ? 'text' : 'password'}
+                                bind:value={storagePass}
+                                autocomplete="current-password"
+                            />
+                            <button
+                                type="button"
+                                class="icon-btn small"
+                                aria-label={showStoragePassword ? 'Hide router password' : 'Show router password'}
+                                aria-pressed={showStoragePassword}
+                                onclick={() => (showStoragePassword = !showStoragePassword)}
+                            ><Icon name={showStoragePassword ? 'eyeOff' : 'eye'} size={15} /></button>
+                        </div>
+                    </div>
+                </div>
+                <div class="form-footer">
+                    <div class="status" data-testid="router-storage-status" aria-live="polite">
+                        {#if storageDirty}
+                            <span class="muted">Unsaved changes</span>
+                        {:else if routerStorageStatus.kind === 'online'}
+                            <span class="pill ok"><Icon name="check" size={13} />Connected</span>
+                            <span class="muted">{(routerStorageStatus.availableBytes / (1024 ** 3)).toFixed(1)} GiB free · {routerStorageStatus.usedPercent}% used</span>
+                        {:else if routerStorageStatus.kind === 'checking'}
+                            <span class="muted">Checking router…</span>
+                        {:else if routerStorageStatus.kind === 'permission'}
+                            <span class="pill warn"><Icon name="lock" size={13} />Access needed</span>
+                            <span class="muted">Save and allow access to the router.</span>
+                        {:else if routerStorageStatus.kind === 'error'}
+                            <span class="pill error"><Icon name="alert" size={13} />Not connected</span>
+                            <span class="text-danger">{routerStorageStatus.message}</span>
+                        {:else}
+                            <span class="muted">Not configured</span>
+                        {/if}
+                    </div>
+                    <div class="buttons">
+                        {#if !storageDirty && storageURL && routerStorageStatus.kind !== 'permission'}
+                            <button type="button" class="btn" data-testid="test-router-storage" onclick={testRouterStorage}>Test again</button>
+                        {/if}
+                        <button type="submit" class="btn primary" data-testid="save-router-storage" disabled={!storageDirty && routerStorageStatus.kind !== 'permission'}>Save storage settings</button>
                     </div>
                 </div>
             </form>

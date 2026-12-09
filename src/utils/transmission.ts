@@ -13,6 +13,9 @@ export interface Settings {
     rpcURL: string;
     fallbackRPCURL: string;
     webURL: string;
+    storageURL: string;
+    storageUser: string;
+    storagePass: string;
     displayNotification: boolean;
     notificationDuration: number;
     refreshRate: number;
@@ -33,6 +36,9 @@ export const DEFAULTS: Settings = {
     rpcURL: 'http://localhost:9091/transmission/rpc',
     fallbackRPCURL: '',
     webURL: 'http://localhost:9091',
+    storageURL: '',
+    storageUser: '',
+    storagePass: '',
     displayNotification: true,
     notificationDuration: 10,
     refreshRate: 5,
