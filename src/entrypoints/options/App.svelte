@@ -137,7 +137,26 @@
             }
             const safe: Record<string, unknown> = {};
             for (const key of BACKUP_KEYS) {
-                if (Object.prototype.hasOwnProperty.call(parsed.settings, key)) safe[key] = parsed.settings[key];
+                if (!Object.prototype.hasOwnProperty.call(parsed.settings, key)) continue;
+                const value = parsed.settings[key];
+                const expected = DEFAULTS[key];
+                if (key === 'additional-paths') {
+                    if (!Array.isArray(value) || !value.every((entry) =>
+                        Array.isArray(entry) && entry.length === 2 &&
+                        typeof entry[0] === 'string' && typeof entry[1] === 'string'
+                    )) throw new Error('Invalid download locations in the backup.');
+                } else if (key === 'selected_list') {
+                    if (!['all', 'download', 'seed', 'pause'].includes(value)) throw new Error('Invalid torrent filter in the backup.');
+                } else if (typeof value !== typeof expected) {
+                    throw new Error('Invalid value for ' + key + ' in the backup.');
+                }
+                if (key === 'refreshRate' && (!Number.isFinite(value) || value < 1 || value > 30)) {
+                    throw new Error('Refresh rate must be between 1 and 30 seconds.');
+                }
+                if (key === 'notificationDuration' && (!Number.isFinite(value) || value < 0 || value > 3600)) {
+                    throw new Error('Invalid notification duration in the backup.');
+                }
+                safe[key] = value;
             }
             if (!Object.keys(safe).length) throw new Error('The backup contains no recognised settings.');
             importPreview = safe as Partial<Settings>;
@@ -153,8 +172,6 @@
         await browser.storage.local.set(importPreview);
         importPreview = null;
         await load();
-        await testConnection();
-        await testRouterStorage();
         flash('Settings restored');
     }
 
