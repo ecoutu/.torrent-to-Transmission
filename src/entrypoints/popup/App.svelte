@@ -352,7 +352,7 @@
     .app {
         display: flex;
         flex-direction: column;
-        width: 420px;
+        width: 560px;
         max-height: 580px;
     }
 
@@ -374,15 +374,29 @@
 
     .totals {
         display: flex;
-        gap: 12px;
+        align-items: center;
+        gap: 10px;
         font-variant-numeric: tabular-nums;
-        font-weight: 500;
+        font-weight: 600;
     }
 
     .totals span {
         display: inline-flex;
         align-items: center;
-        gap: 3px;
+        gap: 5px;
+        padding: 4px 8px;
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        background: var(--surface);
+        white-space: nowrap;
+    }
+
+    .totals span:first-child :global(svg) {
+        color: var(--success);
+    }
+
+    .totals span:last-child :global(svg) {
+        color: var(--accent);
     }
 
     .spacer {

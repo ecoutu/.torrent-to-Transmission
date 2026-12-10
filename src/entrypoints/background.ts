@@ -395,14 +395,42 @@ async function doUpdate() {
     await browser.storage.local.set(toSet);
 }
 
-function setOnlineBadge(downloading: number, seeding: number) {
-    browser.action.setIcon({ path: '/img/icon-bitty.png' });
-    browser.action.setBadgeBackgroundColor({ color: '#F00' });
-    browser.action.setBadgeText({ text: badgeText(downloading, seeding) });
+async function setConnectionIcon(connected: boolean) {
+    // Draw the status indicator into the toolbar icon instead of using the
+    // red numeric badge. This keeps the indicator compact and colour-coded.
+    try {
+        const source = connected ? '/img/icon-bitty.png' : '/img/icon-grey-bitty.png';
+        const response = await fetch(browser.runtime.getURL(source));
+        if (!response.ok) throw new Error('Could not load toolbar icon');
+        const bitmap = await createImageBitmap(await response.blob());
+        const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+        const context = canvas.getContext('2d');
+        if (!context) throw new Error('Could not create toolbar icon canvas');
+        context.drawImage(bitmap, 0, 0);
+        const radius = Math.max(2, Math.round(bitmap.width * 0.19));
+        const x = bitmap.width - radius - 1;
+        const y = bitmap.height - radius - 1;
+        context.beginPath();
+        context.arc(x, y, radius, 0, Math.PI * 2);
+        context.fillStyle = connected ? '#006400' : '#CD5C5C';
+        context.fill();
+        context.lineWidth = Math.max(1, bitmap.width / 16);
+        context.strokeStyle = '#FFFFFF';
+        context.stroke();
+        browser.action.setIcon({ imageData: context.getImageData(0, 0, bitmap.width, bitmap.height) });
+        browser.action.setBadgeText({ text: '' });
+        bitmap.close();
+    } catch (err) {
+        console.warn('Could not render toolbar connection indicator:', err);
+        browser.action.setIcon({ path: connected ? '/img/icon-bitty.png' : '/img/icon-grey-bitty.png' });
+        browser.action.setBadgeText({ text: '' });
+    }
+}
+
+function setOnlineBadge(_downloading: number, _seeding: number) {
+    void setConnectionIcon(true);
 }
 
 function setOfflineBadge() {
-    browser.action.setIcon({ path: '/img/icon-grey-bitty.png' });
-    browser.action.setBadgeBackgroundColor({ color: '#7f7f7f' });
-    browser.action.setBadgeText({ text: '?' });
+    void setConnectionIcon(false);
 }

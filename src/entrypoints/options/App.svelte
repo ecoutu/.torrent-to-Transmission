@@ -60,6 +60,15 @@
     let newLabel = $state('');
     let newDirectory = $state('');
     let permissionNote = $state('');
+    let importPreview = $state<Partial<Settings> | null>(null);
+    let importError = $state('');
+
+    const BACKUP_KEYS = [
+        'rpcURL', 'fallbackRPCURL', 'rpcUser', 'rpcPass', 'webURL',
+        'storageURL', 'storageUser', 'storagePass', 'displayNotification',
+        'notificationDuration', 'refreshRate', 'sendTorrentFile', 'clickMagnets',
+        'selected_list', 'additional-paths'
+    ] as const;
 
     let grantedOrigins: string[] = [];
     let toast = $state('');
@@ -95,6 +104,58 @@
     async function persist(values: Stored & Record<string, unknown>) {
         await browser.storage.local.set(values);
         flash();
+    }
+
+    async function exportSettings() {
+        const stored = await browser.storage.local.get([...BACKUP_KEYS]);
+        const backup = {
+            format: 'torrentsserve-settings',
+            version: 1,
+            exportedAt: new Date().toISOString(),
+            settings: stored
+        };
+        const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'torrentsserve-settings.json';
+        link.click();
+        URL.revokeObjectURL(url);
+        flash('Settings exported');
+    }
+
+    async function previewSettingsFile(event: Event) {
+        importError = '';
+        importPreview = null;
+        const input = event.currentTarget as HTMLInputElement;
+        const file = input.files?.[0];
+        if (!file) return;
+        try {
+            const parsed = JSON.parse(await file.text());
+            if (parsed?.format !== 'torrentsserve-settings' || parsed?.version !== 1 || !parsed.settings || typeof parsed.settings !== 'object' || Array.isArray(parsed.settings)) {
+                throw new Error('This is not a supported TorrentsServe settings backup.');
+            }
+            const safe: Record<string, unknown> = {};
+            for (const key of BACKUP_KEYS) {
+                if (Object.prototype.hasOwnProperty.call(parsed.settings, key)) safe[key] = parsed.settings[key];
+            }
+            if (!Object.keys(safe).length) throw new Error('The backup contains no recognised settings.');
+            importPreview = safe as Partial<Settings>;
+        } catch (error) {
+            importError = error instanceof Error ? error.message : 'Could not read the settings file.';
+        } finally {
+            input.value = '';
+        }
+    }
+
+    async function applySettingsBackup() {
+        if (!importPreview) return;
+        await browser.storage.local.set(importPreview);
+        importPreview = null;
+        await load();
+        await testConnection();
+        await testRouterStorage();
+        flash('Settings restored');
     }
 
     async function refreshGranted() {
@@ -566,6 +627,34 @@
             </div>
         </section>
 
+        <!-- Settings backup -->
+        <section class="card" aria-labelledby="backup-heading">
+            <h2 id="backup-heading"><Icon name="download" size={16} />Settings backup</h2>
+            <p class="hint">Export your configuration or restore it from a backup. Backup files include server addresses and saved credentials; store them securely.</p>
+            <div class="buttons" style="margin-top: 12px">
+                <button type="button" class="btn" data-testid="export-settings" onclick={exportSettings}>
+                    <Icon name="download" size={14} />Export settings
+                </button>
+                <label class="btn" for="import-settings-file">
+                    <Icon name="upload" size={14} />Choose backup
+                </label>
+                <input id="import-settings-file" type="file" accept="application/json,.json" class="visually-hidden" data-testid="import-settings" onchange={previewSettingsFile} />
+            </div>
+            {#if importError}
+                <p class="note" role="alert">{importError}</p>
+            {/if}
+            {#if importPreview}
+                <div class="backup-preview" data-testid="import-preview">
+                    <p>{Object.keys(importPreview).length} recognised settings are ready to restore.</p>
+                    <p class="hint">Restoring will overwrite the matching settings currently saved in this extension.</p>
+                    <div class="buttons">
+                        <button type="button" class="btn primary" data-testid="apply-settings-import" onclick={applySettingsBackup}>Restore settings</button>
+                        <button type="button" class="btn" onclick={() => (importPreview = null)}>Cancel</button>
+                    </div>
+                </div>
+            {/if}
+        </section>
+
         <!-- Updates -->
         <section class="card" aria-labelledby="updates-heading">
             <h2 id="updates-heading"><Icon name="refresh" size={16} />Updates</h2>
@@ -732,7 +821,20 @@
 
     .buttons {
         display: flex;
+        flex-wrap: wrap;
         gap: 8px;
+    }
+
+    .backup-preview {
+        margin-top: 14px;
+        padding: 12px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: var(--surface);
+    }
+
+    .backup-preview p {
+        margin: 0 0 8px;
     }
 
     .note {
