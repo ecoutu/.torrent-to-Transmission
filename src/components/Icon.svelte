@@ -26,7 +26,9 @@
         eyeOff: [{ tag: 'path', d: 'M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6A17 17 0 0 0 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2' }],
         verify: [{ tag: 'path', d: 'M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z' }, { tag: 'path', d: 'm9 12 2 2 4-4' }],
         bell: [{ tag: 'path', d: 'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9' }, { tag: 'path', d: 'M10.3 21a1.9 1.9 0 0 0 3.4 0' }],
-        server: [{ tag: 'rect', x: '3', y: '4', width: '18', height: '7', rx: '2' }, { tag: 'rect', x: '3', y: '13', width: '18', height: '7', rx: '2' }, { tag: 'path', d: 'M7 7.5h.01M7 16.5h.01' }]
+        server: [{ tag: 'rect', x: '3', y: '4', width: '18', height: '7', rx: '2' }, { tag: 'rect', x: '3', y: '13', width: '18', height: '7', rx: '2' }, { tag: 'path', d: 'M7 7.5h.01M7 16.5h.01' }],
+        download: [{ tag: 'path', d: 'M12 3v12M7 10l5 5 5-5' }, { tag: 'path', d: 'M5 17v3h14v-3' }],
+        upload: [{ tag: 'path', d: 'M12 15V3M7 8l5-5 5 5' }, { tag: 'path', d: 'M5 17v3h14v-3' }]
     } satisfies Record<string, Shape[]>;
 
     export type IconName = keyof typeof ICONS;
