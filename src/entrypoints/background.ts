@@ -5,7 +5,6 @@ import {
     DEFAULTS,
     TORRENT_FIELDS,
     arrayBufferToBase64,
-    badgeText,
     describeStatus,
     diffTorrents,
     hasOrigins,
